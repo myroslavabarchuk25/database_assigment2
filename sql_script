@@ -1,0 +1,52 @@
+explain analyze
+select 
+    b.booking_id,
+    p.full_name,
+    f.departure_airport,
+    b.seat_class,
+    b.ticket_price,
+    -- Підзапит для середньої ціни
+   (select avg(b2.ticket_price)
+    from bookings b2
+    join flights f2 using (flight_id)
+    join passengers p2 using (passenger_id)
+    where p2.loyalty_status = 'Gold'
+    	and f.departure_airport = 'FRA'
+    	and f2.departure_airport = f.departure_airport
+    	and b2.seat_class = b.seat_class
+    ) as avg_price_airport_class
+from bookings b
+join flights f using (flight_id)
+join passengers p using (passenger_id)
+where p.loyalty_status = 'Gold'
+	and f.departure_airport = 'FRA';
+
+-- Індекс за статусом
+create index idx_passengers_loyalty on passengers(loyalty_status);
+
+-- Індекс за аеропортом вильоту
+create index idx_flights_departure on flights(departure_airport);
+
+-- Індекс для таблиці бронювань
+create index idx_bookings_lookup on bookings(passenger_id, flight_id, seat_class);
+
+-- Оптимізований запит
+explain analyze
+-- CTE
+with gold_bookings as (
+    select 
+        b.booking_id,
+        p.full_name,
+        f.departure_airport,
+        b.seat_class,
+        b.ticket_price
+    from bookings b
+    join flights f using (flight_id)
+    join passengers p using (passenger_id)
+    where p.loyalty_status = 'Gold'
+    	and f.departure_airport = 'FRA'
+)
+select *,
+    -- Віконна функція для середньої ціни
+    avg(ticket_price) over (partition by departure_airport, seat_class) as avg_price_airport_class
+from gold_bookings;
