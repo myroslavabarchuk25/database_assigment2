@@ -1,0 +1,103 @@
+-- Не оптимізований запит 3.405 + 2254.787 = 2258.192 ms
+
+Hash Join  (cost=459.02..138385.20 rows=203 width=42) (actual time=11.108..2254.327 rows=214.00 loops=1)
+  Hash Cond: (p.passenger_id = b.passenger_id)
+  Buffers: shared hit=53965
+  ->  Seq Scan on passengers p  (cost=0.00..208.00 rows=2495 width=18) (actual time=0.052..2.980 rows=2495.00 loops=1)
+        Filter: ((loyalty_status)::text = 'Gold'::text)
+        Rows Removed by Filter: 7505
+        Buffers: shared hit=83
+  ->  Hash  (cost=448.84..448.84 rows=815 width=24) (actual time=4.637..4.640 rows=787.00 loops=1)
+        Buckets: 1024  Batches: 1  Memory Usage: 53kB
+        Buffers: shared hit=168
+        ->  Hash Join  (cost=219.19..448.84 rows=815 width=24) (actual time=1.914..4.384 rows=787.00 loops=1)
+              Hash Cond: (b.flight_id = f.flight_id)
+              Buffers: shared hit=168
+              ->  Seq Scan on bookings b  (cost=0.00..184.00 rows=10000 width=24) (actual time=0.015..0.772 rows=10000.00 loops=1)
+                    Buffers: shared hit=84
+              ->  Hash  (cost=209.00..209.00 rows=815 width=8) (actual time=1.879..1.880 rows=815.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 40kB
+                    Buffers: shared hit=84
+                    ->  Seq Scan on flights f  (cost=0.00..209.00 rows=815 width=8) (actual time=0.018..1.701 rows=815.00 loops=1)
+                          Filter: ((departure_airport)::text = 'FRA'::text)
+                          Rows Removed by Filter: 9185
+                          Buffers: shared hit=84
+  SubPlan 1
+    ->  Aggregate  (cost=678.30..678.31 rows=1 width=8) (actual time=10.484..10.484 rows=1.00 loops=214)
+          Buffers: shared hit=53714
+          ->  Result  (cost=456.52..678.04 rows=104 width=4) (actual time=7.357..10.451 rows=107.15 loops=214)
+                One-Time Filter: ((f.departure_airport)::text = 'FRA'::text)
+                Buffers: shared hit=53714
+                ->  Hash Join  (cost=456.52..678.04 rows=104 width=4) (actual time=7.320..10.396 rows=107.15 loops=214)
+                      Hash Cond: (p2.passenger_id = b2.passenger_id)
+                      Buffers: shared hit=53714
+                      ->  Seq Scan on passengers p2  (cost=0.00..208.00 rows=2495 width=4) (actual time=0.005..2.623 rows=2495.00 loops=214)
+                            Filter: ((loyalty_status)::text = 'Gold'::text)
+                            Rows Removed by Filter: 7505
+                            Buffers: shared hit=17762
+                      ->  Hash  (cost=451.32..451.32 rows=416 width=8) (actual time=7.295..7.295 rows=393.37 loops=214)
+                            Buckets: 1024  Batches: 1  Memory Usage: 24kB
+                            Buffers: shared hit=35952
+                            ->  Hash Join  (cost=219.41..451.32 rows=416 width=8) (actual time=2.891..7.155 rows=393.37 loops=214)
+                                  Hash Cond: (b2.flight_id = f2.flight_id)
+                                  Buffers: shared hit=35952
+                                  ->  Seq Scan on bookings b2  (cost=0.00..209.00 rows=5000 width=12) (actual time=0.006..3.202 rows=4998.80 loops=214)
+                                        Filter: ((seat_class)::text = (b.seat_class)::text)
+                                        Rows Removed by Filter: 5001
+                                        Buffers: shared hit=17976
+                                  ->  Hash  (cost=209.00..209.00 rows=833 width=4) (actual time=2.848..2.848 rows=815.00 loops=214)
+                                        Buckets: 1024  Batches: 1  Memory Usage: 37kB
+                                        Buffers: shared hit=17976
+                                        ->  Seq Scan on flights f2  (cost=0.00..209.00 rows=833 width=4) (actual time=0.006..2.598 rows=815.00 loops=214)
+                                              Filter: ((departure_airport)::text = (f.departure_airport)::text)
+                                              Rows Removed by Filter: 9185
+                                              Buffers: shared hit=17976
+Planning:
+  Buffers: shared hit=21 dirtied=1
+Planning Time: 3.405 ms
+Execution Time: 2254.787 ms
+
+-- Оптимізований запит  5.355 + 4.857 = 10.212 ms
+
+WindowAgg  (cost=530.91..532.70 rows=203 width=42) (actual time=4.633..4.744 rows=214.00 loops=1)
+  Window: w1 AS (PARTITION BY b.seat_class)
+  Storage: Memory  Maximum Storage: 23kB
+  Buffers: shared hit=251 read=7
+  ->  Sort  (cost=529.15..529.65 rows=203 width=34) (actual time=4.570..4.587 rows=214.00 loops=1)
+        Sort Key: b.seat_class
+        Sort Method: quicksort  Memory: 36kB
+        Buffers: shared hit=251 read=7
+        ->  Hash Join  (cost=386.44..521.37 rows=203 width=34) (actual time=3.601..4.473 rows=214.00 loops=1)
+              Hash Cond: (p.passenger_id = b.passenger_id)
+              Buffers: shared hit=251 read=7
+              ->  Bitmap Heap Scan on passengers p  (cost=31.62..145.81 rows=2495 width=18) (actual time=0.229..0.693 rows=2495.00 loops=1)
+                    Recheck Cond: ((loyalty_status)::text = 'Gold'::text)
+                    Heap Blocks: exact=83
+                    Buffers: shared hit=83 read=4
+                    ->  Bitmap Index Scan on idx_passengers_loyalty  (cost=0.00..31.00 rows=2495 width=0) (actual time=0.191..0.191 rows=2495.00 loops=1)
+                          Index Cond: ((loyalty_status)::text = 'Gold'::text)
+                          Index Searches: 1
+                          Buffers: shared read=4
+              ->  Hash  (cost=344.63..344.63 rows=815 width=24) (actual time=3.364..3.365 rows=787.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 53kB
+                    Buffers: shared hit=168 read=3
+                    ->  Hash Join  (cost=114.98..344.63 rows=815 width=24) (actual time=0.678..3.096 rows=787.00 loops=1)
+                          Hash Cond: (b.flight_id = f.flight_id)
+                          Buffers: shared hit=168 read=3
+                          ->  Seq Scan on bookings b  (cost=0.00..184.00 rows=10000 width=24) (actual time=0.014..0.783 rows=10000.00 loops=1)
+                                Buffers: shared hit=84
+                          ->  Hash  (cost=104.79..104.79 rows=815 width=8) (actual time=0.615..0.615 rows=815.00 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 40kB
+                                Buffers: shared hit=84 read=3
+                                ->  Bitmap Heap Scan on flights f  (cost=10.60..104.79 rows=815 width=8) (actual time=0.150..0.443 rows=815.00 loops=1)
+                                      Recheck Cond: ((departure_airport)::text = 'FRA'::text)
+                                      Heap Blocks: exact=84
+                                      Buffers: shared hit=84 read=3
+                                      ->  Bitmap Index Scan on idx_flights_departure  (cost=0.00..10.40 rows=815 width=0) (actual time=0.113..0.113 rows=815.00 loops=1)
+                                            Index Cond: ((departure_airport)::text = 'FRA'::text)
+                                            Index Searches: 1
+                                            Buffers: shared read=3
+Planning:
+  Buffers: shared hit=60 read=6
+Planning Time: 5.355 ms
+Execution Time: 4.857 ms
